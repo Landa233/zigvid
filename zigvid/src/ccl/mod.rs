@@ -1,7 +1,10 @@
 use image::{ImageBuffer, Rgb};
 use rand::Rng;
 
-use crate::binary_image::{bitmask::Bitmask, foreground_info::Connectivity};
+use crate::binary_image::{
+    bitmask::{self, Bitmask},
+    foreground_info::Connectivity,
+};
 
 #[derive(Debug, Clone, Default)]
 pub struct CCL {
@@ -18,16 +21,22 @@ pub struct CCL {
 }
 
 impl CCL {
-    pub fn new(bitmask: &[u32], dimensions: [usize; 2], connectivity: Connectivity) -> Self {
-        let cluster_ids: Vec<u32> = bitmask
-            .iter()
-            .enumerate()
-            .map(|(i, x)| if *x == 0 { 0 } else { i as u32 + 1 })
-            .collect();
+    pub fn new(input_mask: &[u32], dimensions: [usize; 2], connectivity: Connectivity) -> Self {
+        let total = dimensions[0] * dimensions[1];
 
-        let bitmask = cluster_ids.clone();
+        // Encode foreground & "unvisited" in one array:
+        // 0 = background
+        // i+1 = foreground & unvisited
+        let mut bitmask = Vec::with_capacity(total);
+        bitmask.extend(
+            input_mask
+                .iter()
+                .enumerate()
+                .map(|(i, &x)| if x == 0 { 0 } else { i as u32 + 1 }),
+        );
 
-        let stack = Vec::with_capacity(dimensions[0] * dimensions[1]);
+        let cluster_ids = vec![0u32; total];
+        let stack = Vec::with_capacity(total / 16);
 
         let mut res = Self {
             cluster_ids,
@@ -36,12 +45,12 @@ impl CCL {
             stack,
             dimensions,
             number_of_clusters: None,
-            representatives: vec![],
+            representatives: Vec::new(),
             connectivity,
             neighbor_buf: [0; 8],
         };
 
-        res.cluster();
+        res.cluster(); // does one-pass labeling, no relabel()
         res
     }
 
@@ -53,17 +62,28 @@ impl CCL {
         let [width, height] = self.dimensions;
         let total = width * height;
 
+        self.counter = 0;
+        self.stack.clear();
+        self.representatives.clear();
+
+        let mut cluster_label: u32 = 0;
+
         while self.counter < total {
             if self.stack.is_empty() {
+                // Single read: 0 = background; (i+1) = unvisited foreground
                 if self.bitmask[self.counter] == 0
                     || self.bitmask[self.counter] != self.counter as u32 + 1
                 {
                     self.counter += 1;
                     continue;
                 } else {
-                    self.stack.push(self.counter);
-                    // NEW: mark seed as visited immediately
+                    // New component
+                    cluster_label += 1;
+                    self.cluster_ids[self.counter] = cluster_label;
+                    self.representatives.push(self.counter);
+                    // Mark visited in the same array (no extra read of cluster_ids)
                     self.bitmask[self.counter] = u32::MAX;
+                    self.stack.push(self.counter);
                     continue;
                 }
             }
@@ -73,8 +93,6 @@ impl CCL {
             let y = id / width;
 
             let mut n = 0;
-
-            // 4-connected neighbors
             if y + 1 < height {
                 self.neighbor_buf[n] = id + width;
                 n += 1;
@@ -92,7 +110,6 @@ impl CCL {
                 n += 1;
             }
 
-            // Add diagonals if 8-connectivity
             if matches!(self.connectivity, Connectivity::Eight) {
                 if x > 0 && y > 0 {
                     self.neighbor_buf[n] = id - width - 1;
@@ -113,18 +130,18 @@ impl CCL {
             }
 
             for i in 0..n {
-                let neighbor = self.neighbor_buf[i];
-                if self.bitmask[neighbor] != 0 && self.bitmask[neighbor] == neighbor as u32 + 1 {
-                    self.stack.push(neighbor);
-                    // Mark as visited
-                    self.bitmask[neighbor] = u32::MAX;
-                    // Propagate label
-                    self.cluster_ids[neighbor] = self.cluster_ids[id];
+                let nb = self.neighbor_buf[i];
+                // Single read again: unvisited foreground iff bitmask[nb] == nb+1
+                if self.bitmask[nb] != 0 && self.bitmask[nb] == nb as u32 + 1 {
+                    self.cluster_ids[nb] = cluster_label; // write final label
+                    self.bitmask[nb] = u32::MAX; // mark visited
+                    self.stack.push(nb);
                 }
             }
         }
 
-        self.relabel();
+        self.number_of_clusters = Some(cluster_label as usize);
+        // representatives already filled at seed-time
     }
 
     fn relabel(&mut self) {

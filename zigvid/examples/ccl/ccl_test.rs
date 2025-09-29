@@ -27,7 +27,7 @@ fn median(mut xs: Vec<Duration>) -> Duration {
 
 fn main() {
     // Tweak these three knobs as you like:
-    let (w, h) = (1024usize, 1024usize);
+    let (w, h) = (2024usize, 2024usize);
     let density = 0.50;
     let conn = Connectivity::Eight;
     let iters = 20; // do a few runs and take median
@@ -56,4 +56,7 @@ fn main() {
         conn,
         med.as_secs_f64() * 1e3
     );
+
+    let ccl = CCL::new(&bitmask, dims, conn);
+    ccl.save_as_img("ccl_test_output.png");
 }
