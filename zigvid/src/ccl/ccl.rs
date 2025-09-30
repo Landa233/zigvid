@@ -1,150 +1,137 @@
 use image::{ImageBuffer, Rgb};
 use rand::Rng;
+use std::u8;
 
-use crate::binary_image::{bitmask::Bitmask, foreground_info::Connectivity};
+use crate::binary_image::foreground_info::Connectivity;
 
-#[derive(Debug, Clone, Default)]
 pub struct CCL {
     pub cluster_ids: Vec<u32>,
-    pub bitmask: Vec<u32>,
-    pub counter: usize,
-    pub stack: Vec<usize>,
     pub dimensions: [usize; 2],
-    pub number_of_clusters: Option<usize>,
     pub representatives: Vec<usize>,
     pub connectivity: Connectivity,
-
-    neighbor_buf: [usize; 8],
 }
 
 impl CCL {
-    pub fn new(input_mask: &[u32], dimensions: [usize; 2], connectivity: Connectivity) -> Self {
-        let total = dimensions[0] * dimensions[1];
-
-        // Encode foreground & "unvisited" in one array:
-        // 0 = background
-        // i+1 = foreground & unvisited
-        let mut bitmask = Vec::with_capacity(total);
-        bitmask.extend(
-            input_mask
-                .iter()
-                .enumerate()
-                .map(|(i, &x)| if x == 0 { 0 } else { i as u32 + 1 }),
-        );
-
-        let cluster_ids = vec![0u32; total];
-        let stack = Vec::with_capacity(total / 16);
-
-        let mut res = Self {
-            cluster_ids,
-            bitmask,
-            counter: 0,
-            stack,
-            dimensions,
-            number_of_clusters: None,
-            representatives: Vec::new(),
-            connectivity,
-            neighbor_buf: [0; 8],
-        };
-
-        res.cluster(); // does one-pass labeling, no relabel()
-        res
-    }
-
-    pub fn from_bitmask(bitmask: &Bitmask, connectivity: Connectivity) -> Self {
-        CCL::new(&bitmask.bitmask, bitmask.dimensions, connectivity)
-    }
-
-    pub fn cluster(&mut self) {
-        let [width, height] = self.dimensions;
+    pub fn new(input_mask: &[u8], dimensions: [usize; 2], connectivity: Connectivity) -> Self {
+        let [width, height] = dimensions;
         let total = width * height;
 
-        self.counter = 0;
-        self.stack.clear();
-        self.representatives.clear();
+        let mut counter = 0;
+        let mut stack: Vec<usize> = Vec::with_capacity(total / 16);
+        let mut cluster_label: u32 = 1;
+        let mut representatives = vec![];
+        let mut cluster_ids = vec![0; total];
 
-        let mut cluster_label: u32 = 0;
+        let mut bitmask = input_mask.to_vec();
+        let mut neighbor_buf: [usize; 8] = [0; 8];
 
-        while self.counter < total {
-            if self.stack.is_empty() {
-                // Single read: 0 = background; (i+1) = unvisited foreground
-                if self.bitmask[self.counter] == 0
-                    || self.bitmask[self.counter] != self.counter as u32 + 1
-                {
-                    self.counter += 1;
+        while counter < total {
+            // If stack is empty, check if current pixel is 1 and then start a new cluster,
+            // else if 0 move along.
+            if stack.is_empty() {
+                if bitmask[counter] != 1 {
+                    counter += 1;
                     continue;
                 } else {
-                    // New component
+                    // Create a new component
+                    representatives.push(counter);
+                    cluster_ids[counter] = cluster_label;
                     cluster_label += 1;
-                    self.cluster_ids[self.counter] = cluster_label;
-                    self.representatives.push(self.counter);
-                    // Mark visited in the same array (no extra read of cluster_ids)
-                    self.bitmask[self.counter] = u32::MAX;
-                    self.stack.push(self.counter);
-                    continue;
+                    // Mark the pixel as visited
+                    bitmask[counter] = u8::MAX;
+                    stack.push(counter);
                 }
             }
 
-            let id = self.stack.pop().unwrap();
-            let x = id % width;
-            let y = id / width;
+            // For each pixel on the stack, check if neighbors are already visited, if not
+            // propagate label to neighbors and add them to the stack
+            let id = stack.pop().unwrap();
 
-            let mut n = 0;
-            if y + 1 < height {
-                self.neighbor_buf[n] = id + width;
-                n += 1;
-            }
-            if y > 0 {
-                self.neighbor_buf[n] = id - width;
-                n += 1;
-            }
-            if x + 1 < width {
-                self.neighbor_buf[n] = id + 1;
-                n += 1;
-            }
-            if x > 0 {
-                self.neighbor_buf[n] = id - 1;
-                n += 1;
-            }
+            // fill the neighbor buffer and return the number of neighbors
+            let n = Self::generate_neighbors(id, (width, height), &mut neighbor_buf, connectivity);
 
-            if matches!(self.connectivity, Connectivity::Eight) {
-                if x > 0 && y > 0 {
-                    self.neighbor_buf[n] = id - width - 1;
-                    n += 1;
-                }
-                if x + 1 < width && y > 0 {
-                    self.neighbor_buf[n] = id - width + 1;
-                    n += 1;
-                }
-                if x > 0 && y + 1 < height {
-                    self.neighbor_buf[n] = id + width - 1;
-                    n += 1;
-                }
-                if x + 1 < width && y + 1 < height {
-                    self.neighbor_buf[n] = id + width + 1;
-                    n += 1;
-                }
-            }
-
+            // propagate to neighbors
             for i in 0..n {
-                let nb = self.neighbor_buf[i];
-                // Single read again: unvisited foreground iff bitmask[nb] == nb+1
-                if self.bitmask[nb] != 0 && self.bitmask[nb] == nb as u32 + 1 {
-                    self.cluster_ids[nb] = cluster_label; // write final label
-                    self.bitmask[nb] = u32::MAX; // mark visited
-                    self.stack.push(nb);
+                let nb = neighbor_buf[i];
+                if bitmask[nb] == 1 {
+                    cluster_ids[nb] = cluster_label - 1;
+                    bitmask[nb] = u8::MAX; // mark visited
+                    stack.push(nb);
                 }
             }
         }
 
-        self.number_of_clusters = Some(cluster_label as usize);
+        Self {
+            cluster_ids,
+            dimensions,
+            representatives,
+            connectivity,
+        }
+    }
+
+    #[inline]
+    fn generate_neighbors(
+        id: usize,
+        (width, height): (usize, usize),
+        neighbor_buf: &mut [usize],
+        connectivity: Connectivity,
+    ) -> usize {
+        let mut n = 0;
+        let x = id % width;
+        let y = id / width;
+        if y + 1 < height {
+            neighbor_buf[n] = id + width;
+            n += 1;
+        }
+        if y > 0 {
+            neighbor_buf[n] = id - width;
+            n += 1;
+        }
+        if x + 1 < width {
+            neighbor_buf[n] = id + 1;
+            n += 1;
+        }
+        if x > 0 {
+            neighbor_buf[n] = id - 1;
+            n += 1;
+        }
+
+        if matches!(connectivity, Connectivity::Eight) {
+            if x > 0 && y > 0 {
+                neighbor_buf[n] = id - width - 1;
+                n += 1;
+            }
+            if x + 1 < width && y > 0 {
+                neighbor_buf[n] = id - width + 1;
+                n += 1;
+            }
+            if x > 0 && y + 1 < height {
+                neighbor_buf[n] = id + width - 1;
+                n += 1;
+            }
+            if x + 1 < width && y + 1 < height {
+                neighbor_buf[n] = id + width + 1;
+                n += 1;
+            }
+        }
+
+        return n;
+    }
+
+    pub fn number_of_clusters(&self) -> Option<usize> {
+        // return None if len is 0
+        if self.representatives.is_empty() {
+            None
+        } else {
+            Some(self.representatives.len())
+        }
     }
 
     pub fn save_as_img(&self, path: &str) {
         // Generate n random colors
         let mut rng = rand::rng(); // using rand 0.9+
 
-        let num_clusters = self.number_of_clusters.expect("Clusters not set");
+        let num_clusters = self.number_of_clusters().expect("Clusters not set");
         let mut colors = vec![];
         for _ in 0..num_clusters {
             colors.push([rng.random(), rng.random(), rng.random()]);

@@ -3,21 +3,13 @@ use std::time::{Duration, Instant};
 
 use zigvid::{binary_image::foreground_info::Connectivity, ccl::ccl::CCL};
 
-/// Generate a u32 mask (0/1) of length `len` with `density` foreground.
-fn gen_mask_u32(len: usize, density: f64) -> Vec<u32> {
+fn gen_mask_u8(len: usize, density: f64) -> Vec<u8> {
     let mut rng = rand::rng();
     let mut v = Vec::with_capacity(len);
     for _ in 0..len {
         v.push(if rng.random::<f64>() < density { 1 } else { 0 });
     }
     v
-}
-
-fn time_once(bitmask: &[u32], dims: [usize; 2], conn: Connectivity) -> Duration {
-    let t0 = Instant::now();
-    // This calls your *current* implementation (old baseline).
-    let _ccl = CCL::new(bitmask, dims, conn);
-    t0.elapsed()
 }
 
 fn median(mut xs: Vec<Duration>) -> Duration {
@@ -35,21 +27,21 @@ fn main() {
     let dims = [w, h];
     let n = w * h;
 
-    // Pre-generate mask so we don't time RNG each run
-    let bitmask = gen_mask_u32(n, density);
-
+    let bitmask_u8 = gen_mask_u8(n, density);
     // Warmup
-    let _ = time_once(&bitmask, dims, conn);
+    let _ = CCL::new(&bitmask_u8, dims, conn);
 
     // Measure
     let mut times = Vec::with_capacity(iters);
     for _ in 0..iters {
-        times.push(time_once(&bitmask, dims, conn));
+        let t0 = Instant::now();
+        let _ccl_new = CCL::new(&bitmask_u8, dims, conn);
+        times.push(t0.elapsed());
     }
 
     let med = median(times);
     println!(
-        "CCL::new {}x{} density {:.2} {:?} median = {:.3} ms",
+        "CCLNEW::new {}x{} density {:.2} {:?} median = {:.3} ms",
         w,
         h,
         density,
