@@ -1,2 +1,5 @@
 /target
 *.lock
+.DS_Store
+Cargo.lock
+*.png
