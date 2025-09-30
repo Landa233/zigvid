@@ -1,7 +1,7 @@
 use rand::Rng;
 use std::time::{Duration, Instant};
 
-use zigvid::{binary_image::foreground_info::Connectivity, ccl::CCL};
+use zigvid::{binary_image::foreground_info::Connectivity, ccl::ccl::CCL};
 
 /// Generate a u32 mask (0/1) of length `len` with `density` foreground.
 fn gen_mask_u32(len: usize, density: f64) -> Vec<u32> {
@@ -56,7 +56,4 @@ fn main() {
         conn,
         med.as_secs_f64() * 1e3
     );
-
-    let ccl = CCL::new(&bitmask, dims, conn);
-    ccl.save_as_img("ccl_test_output.png");
 }
