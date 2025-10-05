@@ -1,5 +1,8 @@
 use crate::barcodes::bar::Bar;
-use std::ops::{Index, IndexMut};
+use std::{
+    mem,
+    ops::{Index, IndexMut},
+};
 
 type NodeId = (usize, usize);
 
@@ -22,8 +25,6 @@ impl Formigram {
     }
 
     pub fn add_node(&mut self, id: NodeId, ancestors: Vec<NodeId>) {
-        // VALIDATE THAT IT IS STILL A FORMIGRAM AFTER ADDING THE NODE
-
         let (level, index) = id;
         if level >= self.nodes.len() {
             panic!(
@@ -65,91 +66,110 @@ impl Formigram {
             "Cannot merge paths with a single ancestor"
         );
 
-        let mut barcodes = vec![];
+        let mut bars = Vec::new();
 
-        let mut b1 = merge_root;
+        // The "base" node where everything merges
+        let mut merge_target = merge_root;
 
-        let mut children: Vec<(usize, usize)> = vec![];
-        let mut anc2: Vec<(usize, usize)> = vec![];
+        // Temporary storage for nodes we’ll connect upwards in each iteration
+        let mut pending_children: Vec<NodeId> = Vec::new();
 
-        for anc in self[merge_root].ancestors.clone() {
-            anc2.push(anc);
-            self[anc].children.clear();
-            self[anc].visited = true;
+        // Current and next ancestor frontiers
+        let mut current_ancestors: Vec<NodeId> = Vec::new();
+        let mut next_ancestors: Vec<NodeId> = Vec::new();
+
+        // --- Initialize the first ancestor frontier (the direct parents of the merge root) ---
+        for ancestor in self[merge_root].ancestors.clone() {
+            current_ancestors.push(ancestor);
+            self[ancestor].children.clear();
+            self[ancestor].visited = true;
         }
 
         let starting_level = merge_root.0;
         let mut current_level = starting_level;
 
-        let mut anc1 = anc2;
-
-        while anc1.len() > 1 {
+        // --- Propagate upwards level by level until all branches have merged ---
+        while current_ancestors.len() > 1 {
             current_level -= 1;
 
-            let b2 = anc1[0];
+            // Pick a new node to attach merged children to
+            let new_merge_target = current_ancestors[0];
 
-            for child in children.iter() {
-                self.set_ancestor(b2, *child);
+            // Reconnect all accumulated children to the new merge target
+            for child in pending_children.iter() {
+                self.set_ancestor(new_merge_target, *child);
             }
 
-            self.set_ancestor(b2, b1);
-            b1 = b2;
+            // Link this merge target upward
+            self.set_ancestor(new_merge_target, merge_target);
+            merge_target = new_merge_target;
 
-            anc2 = vec![];
-            children = vec![];
-            let mut counter = 0;
+            // Prepare the next level
+            next_ancestors.clear();
+            pending_children.clear();
+            let mut disconnected_count = 0;
 
-            for node in anc1.iter() {
-                if self[*node].ancestors.is_empty() {
-                    counter += 1;
+            // --- For each node in the current level’s ancestor frontier ---
+            for &node in current_ancestors.iter() {
+                if self[node].ancestors.is_empty() {
+                    disconnected_count += 1;
                     continue;
                 }
 
-                let anc_id = self[*node].ancestors[0];
-                if self[anc_id].visited {
-                    barcodes.push(Bar::OpenOpen(current_level, starting_level - 1));
+                let parent = self[node].ancestors[0];
+                if self[parent].visited {
+                    // Parent already seen ⇒ merge of two branches at this level
+                    bars.push(Bar::OpenOpen(current_level, starting_level - 1));
                 } else {
-                    self[anc_id].visited = true;
+                    // First time we see this parent ⇒ mark and gather its unvisited children
+                    self[parent].visited = true;
 
-                    for child in self[anc_id].children.iter() {
-                        if !self[*child].visited {
-                            children.push(*child);
+                    for &child in self[parent].children.iter() {
+                        if !self[child].visited {
+                            pending_children.push(child);
                         }
                     }
 
-                    self[anc_id].children.clear();
-
-                    anc2.push(anc_id);
+                    // This node has now been consumed
+                    self[parent].children.clear();
+                    next_ancestors.push(parent);
                 }
-                self[*node].visited = false;
-                self[*node].ancestors.clear();
+
+                self[node].visited = false;
+                self[node].ancestors.clear();
             }
 
-            if anc2.is_empty() {
-                for node in anc1.iter() {
-                    self[*node].visited = false;
+            // --- Handle the case where all remaining branches ended at the same level
+            if next_ancestors.is_empty() {
+                for &node in current_ancestors.iter() {
+                    self[node].visited = false;
                 }
-                counter -= 1;
+                disconnected_count -= 1;
             }
-            for _ in 0..counter {
-                barcodes.push(Bar::ClosedOpen(current_level, starting_level - 1));
+            for _ in 0..disconnected_count {
+                bars.push(Bar::ClosedOpen(current_level, starting_level - 1));
             }
 
-            if anc2.len() == 1 {
-                self[anc2[0]].visited = false;
-                self[anc2[0]].children = children;
-                self.set_ancestor(anc2[0], b1);
+            // --- If we’ve converged to one ancestor, link and stop ---
+            if next_ancestors.len() == 1 {
+                self[next_ancestors[0]].visited = false;
+                self[next_ancestors[0]].children = pending_children;
+                self.set_ancestor(next_ancestors[0], merge_target);
                 break;
             }
 
-            anc1 = anc2;
+            // Continue the upward propagation
+            current_ancestors = mem::take(&mut next_ancestors);
         }
 
-        barcodes
+        bars
     }
 
-    // Assumption: #anc == 1, if this is not the case, a merging operation
-    // should be performed first.
+    /// Prune a terminal branch starting from `prune_root`.
+    ///
+    /// Assumes the branch above is a tree (each node has at most one ancestor).
+    /// Walks upward until the first branching ancestor or the root, then emits the
+    /// appropriate barcode interval.
     pub fn prune_branch(&mut self, prune_root: NodeId) -> Bar {
         debug_assert!(
             self[prune_root].children.is_empty(),
@@ -163,23 +183,22 @@ impl Formigram {
 
         let starting_level = prune_root.0;
         let mut current_level = starting_level;
+        let mut node = prune_root;
 
-        let mut current_node = prune_root;
-
-        while self[current_node].ancestors.len() == 1 {
+        // Move upward as long as we’re in a linear chain (single ancestor)
+        while self[node].ancestors.len() == 1 {
             current_level -= 1;
-            let ancestor = self[current_node].ancestors[0];
+            let ancestor = self[node].ancestors[0];
 
+            // If the ancestor has multiple children, the branch ends here
             if self[ancestor].children.len() > 1 {
-                // remove current_node from ancestor's children
-                self[ancestor]
-                    .children
-                    .retain(|&child| child != current_node);
-                self[current_node].ancestors.clear();
+                // Remove node from ancestor's children
+                self[ancestor].children.retain(|&child| child != node);
+                self[node].ancestors.clear();
                 return Bar::OpenClosed(current_level + 1, starting_level);
             }
 
-            current_node = ancestor;
+            node = ancestor;
         }
 
         Bar::ClosedClosed(current_level, starting_level)
@@ -210,6 +229,7 @@ impl Formigram {
         return barcodes;
     }
 
+    #[inline(always)]
     pub fn add_edge(&mut self, parent: NodeId, child: NodeId) {
         self[parent].children.push(child);
         self[child].ancestors.push(parent);
