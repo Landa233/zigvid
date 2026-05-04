@@ -1,3 +1,4 @@
+use strum_macros::Display;
 use strum_macros::EnumString;
 
 #[derive(Debug, Clone, Copy, EnumString)]
@@ -24,7 +25,7 @@ pub enum CompositionType {
     Intersection,
 }
 
-#[derive(Debug, Clone, Copy, EnumString)]
+#[derive(Debug, Clone, Copy, EnumString, Display)]
 pub enum Connectivity {
     #[strum(serialize = "4")]
     Four,

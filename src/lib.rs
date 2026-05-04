@@ -1,4 +1,7 @@
-pub mod formigram;
 pub mod barcodes;
 pub mod binary_image;
-pub mod ccl;
+pub mod binary_video;
+pub mod formigram;
+
+#[cfg(feature = "python")]
+mod python;

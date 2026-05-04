@@ -1,7 +1,7 @@
 use rand::Rng;
 use std::time::{Duration, Instant};
 
-use zigvid::{binary_image::foreground_info::Connectivity, ccl::ccl::CCL};
+use zigvid::binary_image::{ccl::CCL, foreground_info::Connectivity};
 
 fn gen_mask_u8(len: usize, density: f64) -> Vec<u8> {
     let mut rng = rand::rng();

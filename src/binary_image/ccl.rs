@@ -2,8 +2,9 @@ use image::{ImageBuffer, Rgb};
 use rand::Rng;
 use std::u8;
 
-use crate::binary_image::foreground_info::Connectivity;
+use crate::binary_image::{bitmask::Bitmask, foreground_info::Connectivity};
 
+#[derive(Debug, Clone, Default)]
 pub struct CCL {
     pub cluster_ids: Vec<u32>,
     pub dimensions: [usize; 2],
@@ -116,6 +117,10 @@ impl CCL {
         }
 
         return n;
+    }
+
+    pub fn from_bitmask(bitmask: &Bitmask, connectivity: Connectivity) -> Self {
+        CCL::new(&bitmask.bitmask, bitmask.dimensions, connectivity)
     }
 
     pub fn number_of_clusters(&self) -> Option<usize> {

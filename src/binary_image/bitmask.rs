@@ -3,7 +3,7 @@ use std::path::Path;
 use crate::binary_image::foreground_info::{BinaryColor, ForegroundInfo};
 
 pub struct Bitmask {
-    pub bitmask: Vec<u32>,
+    pub bitmask: Vec<u8>,
     pub dimensions: [usize; 2],
 }
 
@@ -38,7 +38,6 @@ impl Bitmask {
 }
 
 impl Bitmask {
-    // We pad with foreground pixels, i.e. 1s
     pub fn from_path<P: AsRef<Path>>(path: P, foreground_info: ForegroundInfo) -> Bitmask {
         let image = image::open(path).unwrap().to_luma8();
 
