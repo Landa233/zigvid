@@ -3,6 +3,14 @@ name = "zigvid"
 version = "0.1.0"
 edition = "2024"
 
+[lib]
+name = "zigvid"
+crate-type = ["rlib", "cdylib"]
+
+[features]
+python = ["pyo3"]
+
+
 [dependencies]
 image = "0.25.6"
 ndarray = "0.16.1"
@@ -15,21 +23,7 @@ tempfile = "3.23.0"
 
 criterion = "0.5"
 
-
-# rs_to_npy = { path = "../rs_to_npy" }
-# rs-to-npy-macros = { path = "../rs_to_npy/rs-to-npy-macros" }
-# npyz = { version = "0.8.2", features = ["npz", "derive"] }
-# zip = { version = "0.6" }
-
-
-# [[bench]]
-# name = "ccl_bench"
-# harness = false
-
-
-[[example]]
-name = "ccl_test"
-path = "examples/ccl/ccl_test.rs"
+pyo3 = { version = "0.28.3", optional = true, features = ["extension-module"] }
 
 
 [profile.release]
