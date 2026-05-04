@@ -24,6 +24,7 @@ tempfile = "3.23.0"
 criterion = "0.5"
 
 pyo3 = { version = "0.28.3", optional = true, features = ["extension-module"] }
+numpy = { version = "0.28.0" }
 
 
 [profile.release]
