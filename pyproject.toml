@@ -5,7 +5,16 @@ build-backend = "maturin"
 [project]
 name = "zigvid"
 version = "0.1.0"
+description = "Python bindings for computing zigzag persistence barcodes from binary image sequences."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Landa233" }]
 requires-python = ">=3.9"
+
+[project.urls]
+Homepage = "https://github.com/Landa233/zigvid"
+Repository = "https://github.com/Landa233/zigvid"
+Issues = "https://github.com/Landa233/zigvid/issues"
 
 [tool.maturin]
 bindings = "pyo3"

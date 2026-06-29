@@ -44,8 +44,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let pool = ThreadPoolBuilder::new().num_threads(6).build()?;
 
-    let num_discs = vec![14, 15, 16, 17, 18, 19, 20,
-             21, 22, 23, 24, 25, 26, 27, 28, 29, 30,];
+    let num_discs = vec![
+        14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+    ];
 
     let mut rows = Vec::new();
 
@@ -60,7 +61,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             for run in 1..=repeats {
                 println!("  Run {run}/{repeats}");
 
-            //    benches/python/benchmark_videos/top_complexity_scaling/discs_100/256x256_300frames/frames/frame_00000.png
+                //    benches/python/benchmark_videos/top_complexity_scaling/discs_100/256x256_300frames/frames/frame_00000.png
 
                 let paths: Vec<String> = (0..300)
                     .map(|i| {
@@ -84,8 +85,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
                 let formigram_start = Instant::now();
 
-                let mut h0_formigram =
-                    generate_formigram_from_video(&paths, foreground_info, 1);
+                let mut h0_formigram = generate_formigram_from_video(&paths, foreground_info, 1);
                 // let mut h1_formigram =
                 //     generate_formigram_from_video(&paths, inverted_foreground_info, 1);
 
@@ -104,11 +104,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                 total_times.push(total_time);
 
                 println!("Formigram time: {:.6}s", formigram_time);
-                println!("Formigram multiplicities: {:?}", h0_formigram.calculate_total_merge_split_mult());
-
+                println!(
+                    "Formigram multiplicities: {:?}",
+                    h0_formigram.calculate_total_merge_split_mult()
+                );
             }
-
-            
 
             let mean_formigram_time = mean(&formigram_times);
             let std_formigram_time = std(&formigram_times);
@@ -123,7 +123,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 rows.push(BenchmarkRow {
                     num_discs: discs,
                     run: run_idx + 1,
-                    threads:1,
+                    threads: 1,
                     formigram_time: formigram_times[run_idx],
                     barcode_time: barcode_times[run_idx],
                     total_time: total_times[run_idx],
