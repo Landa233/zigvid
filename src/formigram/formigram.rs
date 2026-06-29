@@ -229,6 +229,21 @@ impl Formigram {
         return barcodes;
     }
 
+    pub fn calculate_total_merge_split_mult(&self) -> usize {
+        let mut total = 0;
+        for level in 0..self.nodes.len() {
+            for index in 0..self.nodes[level].len() {
+                if self[(level, index)].ancestors.len() > 1 {
+                    total += self[(level, index)].ancestors.len() - 1;
+                }
+                if self[(level, index)].children.len() > 1 {
+                    total += self[(level, index)].children.len() - 1;
+                }
+            }
+        }
+        total
+    }
+
     #[inline(always)]
     pub fn add_edge(&mut self, parent: NodeId, child: NodeId) {
         self[parent].children.push(child);
