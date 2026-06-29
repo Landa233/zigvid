@@ -2,6 +2,12 @@
 name = "zigvid"
 version = "0.1.0"
 edition = "2024"
+description = "Compute zigzag persistence barcodes for binary image sequences and videos."
+license = "MIT"
+repository = "https://github.com/Landa233/zigvid"
+readme = "README.md"
+keywords = ["topology", "barcode", "video", "image-processing"]
+categories = ["algorithms", "science"]
 
 [lib]
 name = "zigvid"
@@ -9,7 +15,6 @@ crate-type = ["rlib", "cdylib"]
 
 [features]
 python = ["pyo3"]
-
 
 [dependencies]
 image = "0.25.6"
@@ -25,7 +30,6 @@ criterion = "0.5"
 
 pyo3 = { version = "0.28.3", optional = true, features = ["extension-module"] }
 numpy = { version = "0.28.0" }
-
 
 [dev-dependencies]
 csv = "1"
