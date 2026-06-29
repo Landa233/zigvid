@@ -1,9 +1,8 @@
 # Zigvid
 
-Zigvid computes zigzag persistence barcodes for binary videos without constructing cubical complexes. It implements the pipeline of *From Frames to Features: Scalable Zigzag Persistence for Binary Video* (Lanners, 2026) [1],
-which reduces the computation of H0-zigzag persistence to a graph problem. These graphs, sometimes called formigrams, are constructed in linear-time in total number of pixels of the video. The graphs are then decomposed into decorated barcodes using the algorithm of Dey and Hou (2022) [2], which runs in near-linear time in number of nodes of that graph. H1 zigzag persistence is recovered via Alexander duality by running the pipeline on the complementary colour with opposite constructions.
+Zigvid computes H0 and H1 zigzag persistence barcodes for binary videos. It implements the pipeline of [1], providing a highly parallelisable graph-based approach that avoids constructing cubical complexes and scales to high-resolution, high-frame-rate data. The barcode decomposition is based on the algorithm presented in [2].
 
-The resulting implementation is highly parallelisable and makes practical computation of H0 and H1 zigzag persistence on high-resolution, high-frame-rate video data possible. Zigvid provides a Rust library for building formigrams and computing barcodes, together with optional Python bindings built using PyO3 and maturin.
+The package provides a Rust library for building formigrams and computing barcodes, together with optional Python bindings built using PyO3 and maturin.
 
 ## Features
 
@@ -56,6 +55,8 @@ let foreground = ForegroundInfo {
 let number_of_cores = 4;
 
 let h0_barcode = compute_zigzag_barcode_h0(&frames, foreground, number_of_cores);
+
+// Uses Alexander duality under the hood
 let h1_barcode = compute_zigzag_barcode_h1(&frames, foreground, number_of_cores);
 
 println!("H0 barcode: {h0_barcode:?}");
