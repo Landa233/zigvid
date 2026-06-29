@@ -43,8 +43,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         padding: None,
     };
 
-    let h0_barcode = compute_zigzag_barcode_h0(&frame_paths, foreground, 1);
-    let h1_barcode = compute_zigzag_barcode_h1(&frame_paths, foreground, 1);
+    let number_of_cores = 1;
+
+    let h0_barcode = compute_zigzag_barcode_h0(&frame_paths, foreground, number_of_cores);
+    let h1_barcode = compute_zigzag_barcode_h1(&frame_paths, foreground, number_of_cores);
 
     println!("H0 barcode: {h0_barcode:?}");
     println!("H1 barcode: {h1_barcode:?}");

@@ -1,19 +1,25 @@
 # Zigvid
 
-Zigvid computes zigzag persistence barcodes for binary image sequences. It provides a Rust library for building formigrams and computing H0/H1 barcodes, plus optional Python bindings built with PyO3 and maturin.
+Zigvid computes zigzag persistence barcodes for binary videos without constructing cubical complexes. It implements the pipeline of *From Frames to Features: Scalable Zigzag Persistence for Binary Video* (Lanners, 2026) [1],
+which reduces the computation of H0-zigzag persistence to a graph problem. These graphs, sometimes called formigrams, are constructed in linear-time in total number of pixels of the video. The graphs are then decomposed into decorated barcodes using the algorithm of Dey and Hou (2022) [2], which runs in near-linear time in number of nodes of that graph. H1 zigzag persistence is recovered via Alexander duality by running the pipeline on the complementary colour with opposite constructions.
 
-The project is useful when a video can be represented as ordered foreground/background frames and you want to track connected components or holes across time.
+The resulting implementation is highly parallelisable and makes practical computation of H0 and H1 zigzag persistence on high-resolution, high-frame-rate video data possible. Zigvid provides a Rust library for building formigrams and computing barcodes, together with optional Python bindings built using PyO3 and maturin.
 
 ## Features
 
 - Compute H0 and H1 zigzag persistence barcodes from image frame paths.
 - Configure foreground color, 4- or 8-connectivity, and union/intersection frame composition.
 - Use the Rust API directly or build a Python extension module with maturin.
-- Parallelize frame-level work with a configurable thread count.
+- Parallelise frame-level work with a configurable thread count.
 
 ## Repository Status
 
-This repository is being prepared for public release. The core Rust tests pass, but clippy is not yet enforced in CI because the current codebase still has ordinary warnings to clean up.
+This repository is being prepared for public release. The core Rust API is functional, while packaging and convenience features are still under active development.
+
+### Roadmap
+These features will be added:
+- Support NumPy arrays as direct input for Python users.
+- Provide pre-built wheels for installation via `pip`.
 
 ## Rust Usage
 
@@ -24,14 +30,14 @@ Add Zigvid as a path dependency while developing locally:
 zigvid = { path = "../zigvid" }
 ```
 
-Compute H0 barcodes from a sequence of binary image frames:
+Compute H0 and H1 barcodes from a sequence of binary image frames:
 
 ```rust
 use zigvid::{
     binary_image::foreground_info::{
         BinaryColor, CompositionType, Connectivity, ForegroundInfo,
     },
-    binary_video::compute_barcode::compute_zigzag_barcode_h0,
+    binary_video::compute_barcode::{compute_zigzag_barcode_h0, compute_zigzag_barcode_h1},
 };
 
 let frames = vec![
@@ -47,31 +53,18 @@ let foreground = ForegroundInfo {
     padding: None,
 };
 
-let barcode = compute_zigzag_barcode_h0(&frames, foreground, 4);
-println!("{barcode:?}");
+let number_of_cores = 4;
+
+let h0_barcode = compute_zigzag_barcode_h0(&frames, foreground, number_of_cores);
+let h1_barcode = compute_zigzag_barcode_h1(&frames, foreground, number_of_cores);
+
+println!("H0 barcode: {h0_barcode:?}");
+println!("H1 barcode: {h1_barcode:?}");
 ```
 
-For H1, use `compute_zigzag_barcode_h1` with the same arguments.
+For H1, pass the same `ForegroundInfo`; `compute_zigzag_barcode_h1` applies the required foreground/background inversion internally.
 
 ## Rust Development
-
-Build the project:
-
-```sh
-cargo build
-```
-
-Run the test suite:
-
-```sh
-cargo test
-```
-
-Check formatting:
-
-```sh
-cargo fmt --check
-```
 
 Run the self-contained example:
 
@@ -141,14 +134,18 @@ Build a wheel instead of installing in editable mode:
 maturin build --release
 ```
 
-## CI
 
-The GitHub Actions workflow runs on push and pull request with Rust stable:
+## References
 
-```sh
-cargo fmt --check
-cargo test
-```
+[1] D. Lanners,
+*From Frames to Features: Scalable Zigzag Persistence for Binary Video*,
+2026.
+[[arXiv]](https://arxiv.org/abs/...)
+
+[2] T. K. Dey and T. Hou,
+*Computing Zigzag Persistence on Graphs in Near-Linear Time*,
+Proceedings of the 38th International Symposium on Computational Geometry (SoCG), 2022.
+[[DOI]](https://doi.org/10.4230/LIPIcs.SoCG.2022.31)
 
 ## License
 
