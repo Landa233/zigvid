@@ -112,6 +112,7 @@ impl Formigram {
             // --- For each node in the current level’s ancestor frontier ---
             for &node in current_ancestors.iter() {
                 if self[node].ancestors.is_empty() {
+                    self[node].visited = false;
                     disconnected_count += 1;
                     continue;
                 }
